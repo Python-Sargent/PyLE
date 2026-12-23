@@ -1,0 +1,112 @@
+from os import linesep
+from datetime import datetime
+import enum
+
+class LogLevel(enum.Enum):
+    ERROR_FATAL = enum.auto()
+    ERROR = enum.auto()
+    WARNING = enum.auto()
+    NOTICE = enum.auto()
+    DEBUG = enum.auto()
+    INFO = enum.auto()
+    EXTRA = enum.auto()
+
+class LogMode(enum.Enum):
+    VERBOSE = (
+        LogLevel.ERROR_FATAL,
+        LogLevel.ERROR,
+        LogLevel.WARNING,
+        LogLevel.NOTICE,
+        LogLevel.DEBUG,
+        LogLevel.INFO,
+        LogLevel.EXTRA
+    )
+    DEV_VERBOSE = (
+        LogLevel.ERROR_FATAL,
+        LogLevel.ERROR,
+        LogLevel.WARNING,
+        LogLevel.NOTICE,
+        LogLevel.DEBUG,
+        LogLevel.INFO
+    )
+    DEV = (
+        LogLevel.ERROR_FATAL,
+        LogLevel.ERROR,
+        LogLevel.WARNING,
+        LogLevel.NOTICE,
+        LogLevel.DEBUG
+    )
+    STANDARD = (
+        LogLevel.ERROR_FATAL,
+        LogLevel.ERROR,
+        LogLevel.WARNING,
+        LogLevel.NOTICE
+    )
+    PRODUCTION = (
+        LogLevel.ERROR_FATAL,
+        LogLevel.ERROR,
+        )
+    LESS = (
+        LogLevel.ERROR_FATAL
+    )
+
+class Logger:
+    def __init__(self, mode=LogMode.VERBOSE, logpath="debug.log", reopen=False):
+        self.mode = mode
+        self.path = logpath
+        self.file = open(self.path, 'a', encoding="utf-8")
+        self.reopen_file = reopen
+
+        self.log_silent("Logging started!", LogLevel.INFO)
+
+    def reopen(self, force=False):
+        if force is True:
+            self.close() # close if it is not closed yet
+            self.file = open(self.path, 'a', encoding="utf-8")
+        elif self.file.closed:
+            self.file = open(self.path, 'a', encoding="utf-8")
+
+    def close(self):
+        if not self.file.closed:
+            self.file.close()
+
+    def _create_entry_(self, message, loglevel):
+        instant = datetime.now()
+        out = str(instant.strftime("(%m-%d-%Y %H:%M:%S)[")) + str(loglevel._name_) + "]: " + str(message)
+        return out
+    
+    def __enabled__(self, loglevel):
+        return loglevel in self.mode.value
+
+    def __to_file__(self, entry):
+        if self.file.closed:
+            if self.reopen_file:
+                self.reopen()
+                self.log_silent("Logger file reopened.", LogLevel.NOTICE)
+            else:
+                raise IOError("Logger File closed, reopen before attempting to log to file")
+        self.file.write(entry + linesep)
+    
+    def log_nofile(self, message, loglevel=LogLevel.EXTRA):
+        entry = self._create_entry_(message, loglevel)
+        if self.__enabled__(loglevel):
+            print(entry)
+
+    def log_silent(self, message, loglevel=LogLevel.EXTRA):
+        entry = self._create_entry_(message, loglevel)
+        if self.__enabled__(loglevel):
+            self.__to_file__(entry)
+    
+    def log(self, message, loglevel=LogLevel.EXTRA):
+        entry = self._create_entry_(message, loglevel)
+        if self.__enabled__(loglevel):
+            print(entry)
+            self.__to_file__(entry)
+    
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, exc_type, traceback):
+        self.close()
+
+    
