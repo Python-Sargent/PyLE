@@ -1,5 +1,5 @@
 # PyLE
-Python Light Engine, a game engine built with PygameCE and OpenGL.
+Python Light Engine, a game engine built with PygameCE and ModernGL.
 Plans for a lightweight networking stack and other various features, see ROADMAP.md
 
 # Requirements

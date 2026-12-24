@@ -26,7 +26,7 @@ def _open_as_(file, ftype, config):
 
 class Configuration:
 
-    def __init__(self, path, context):
+    def __init__(self, path, context=None):
         _, ftype = pathsplit(path)
         if (not (ftype in _supported_filetypes)):
             raise ValueError("Unsupported filetype: " + str(ftype))

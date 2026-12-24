@@ -1,30 +1,31 @@
 from pylon.application import handler
 from pylon.application import window
 from pylon.logger import log
+from pylon.application import context
 from os.path import dirname, abspath, join
-from pygame import event as pyevent
-from pygame import QUIT
+from begin import start_game
 
-pyhandler = handler.PygameHandler()
+logger = log.Logger(logpath=join(dirname(abspath(__file__)), "game.log"))
+app_context = context.AppContext(logger=logger)
+
+pyhandler = handler.PygameHandler(app_context)
 
 pyhandler.create_window({
     "display_options": window.DisplayOptions()
 })
 
-glhandler = handler.ModernGLHandler(pyhandler.window)
+app_context.set_window(pyhandler.window)
 
-logger = log.Logger(logpath=join(dirname(abspath(__file__)), "game.log"))
+glhandler = handler.ModernGLHandler(pyhandler.window, app_context)
 
-running = True
-
-while running is True:
-    for event in pyevent.get():
-        if event.type == QUIT:
-            running = False
-            logger.log("Quitting.", log.LogLevel.INFO)
-            break
-    if running is False: break # idk how to do this otherwise
+try:
+    logger.log("Welcome to PyLE Demo: Flight Simulator")
+    start_game(app_context, pyhandler, glhandler)
+except Exception as error:
+    ctx.logger.log(error, log.LogLevel.ERROR_FATAL)
+finally:
+    logger.log("Game exited.", log.LogLevel.INFO)
     
-    #glhandler.cls()
+    glhandler.close()
 
-logger.close()
+    logger.close()

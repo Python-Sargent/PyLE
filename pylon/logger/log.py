@@ -84,7 +84,7 @@ class Logger:
                 self.reopen()
                 self.log_silent("Logger file reopened.", LogLevel.NOTICE)
             else:
-                raise IOError("Logger File closed, reopen before attempting to log to file")
+                raise Warning("Logger File closed, reopen before attempting to log to file")
         self.file.write(entry + linesep)
     
     def log_nofile(self, message, loglevel=LogLevel.EXTRA):

@@ -1,6 +1,7 @@
 import pygame
 import moderngl
 from pylon.application.window import Window
+from pylon.logger.log import LogLevel
 
 class PygameHandler:
     window = NotImplemented
@@ -17,7 +18,10 @@ class ModernGLHandler:
     def __init__(self, window, app_context):
         self.ctx = moderngl.get_context()
         self.ctx.screen.use()
-        self.ctx.viewport = (window.window.get_rect().topleft[0], window.window.get_rect().topleft[1], *window.window.get_size())
+        try:
+            self.ctx.viewport = (window.window.get_rect().topleft[0], window.window.get_rect().topleft[1], *window.window.get_size())
+        except IndexError:
+            self.ctx.viewport = (0, 0, *window.window.get_size())
         self.app_ctx = app_context
     
     def enable_options(self, options):
@@ -25,7 +29,7 @@ class ModernGLHandler:
             try:
                 self.ctx.enable(opt)
             except:
-                pass # TODO: temporary exception ignore, make this log or smth
+                self.app_ctx.logger.log("Failed to enable gl_option: " + str(opt), LogLevel.ERROR)
     
     def close(self):
-        self.ctx.release('context')
+        self.ctx.release()
