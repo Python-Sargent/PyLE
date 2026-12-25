@@ -1,5 +1,7 @@
 """Configuration support for Pylon."""
 
-from .conf import Configuration
+from .configure import Configuration
+
+global_config = Configuration("pyle_engine.yml")
 
 __all__ = ["Configuration"]

@@ -3,13 +3,13 @@ from datetime import datetime
 import enum
 
 class LogLevel(enum.Enum):
-    ERROR_FATAL = enum.auto()
-    ERROR = enum.auto()
-    WARNING = enum.auto()
-    NOTICE = enum.auto()
-    DEBUG = enum.auto()
-    INFO = enum.auto()
-    EXTRA = enum.auto()
+    ERROR_FATAL = "FATAL" # using vscode's .log severity codes
+    ERROR = "ERROR" #       for highlighting, you may use this
+    WARNING = "WARNING" #   enum for your own IDE by inheriting
+    NOTICE = "NOTICE" #     from LogLevel and creating your own
+    DEBUG = "DEBUG" #       severity levels.
+    INFO = "INFO"
+    EXTRA = "TRACE"
 
 class LogMode(enum.Enum):
     VERBOSE = (
@@ -72,7 +72,7 @@ class Logger:
 
     def _create_entry_(self, message, loglevel):
         instant = datetime.now()
-        out = str(instant.strftime("(%m-%d-%Y %H:%M:%S)[")) + str(loglevel._name_) + "]: " + str(message)
+        out = str(instant.strftime("(%m-%d-%Y %H:%M:%S)[")) + str(loglevel.value) + "]: " + str(message)
         return out
     
     def __enabled__(self, loglevel):

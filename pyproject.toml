@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 license = {file = "LICENSE"}
 dependencies = [
     "pygame-ce",
-    "moderngl"
+    "moderngl",
+    "pyyaml"
 ]
 
 [tool.setuptools.packages.find]
