@@ -1,3 +1,6 @@
+# ./pylon/application/window.py
+# Display window classes
+
 import pygame.display as pydisplay
 from pygame import OPENGL
 from pygame import DOUBLEBUF

@@ -1,3 +1,6 @@
+# ./pylon/application/handler.py
+# External Application Interface handlers
+
 import pygame
 import moderngl
 from pylon.application.window import Window

@@ -1,0 +1,10 @@
+PyLE modules go here.
+
+Modules extend engine capability by:
+* Adding entirely new API
+* Building off existing API
+* Remodeling API for different purposes
+
+Modules are plugins for PyLE, they add new features that are not
+bundled in the base install. You can make your own modules and place
+them here for your projects to use. See doc/ for available information

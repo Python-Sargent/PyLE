@@ -1,3 +1,6 @@
+# ./games/flight_sim_demo/init.py
+# Setup and interface initialization for PyLE Demo: Flight Sim
+
 from pylon.application import handler
 from pylon.application import window
 from pylon.logger import log

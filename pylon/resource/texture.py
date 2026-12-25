@@ -1,3 +1,6 @@
+# ./pylon/resource/texture.py
+# Texture resource loading and caching
+
 from pygame.image import load
 from pylon.logger import pyle_logger
 from pylon.logger.log import LogLevel

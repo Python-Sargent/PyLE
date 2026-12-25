@@ -1,8 +1,9 @@
-from importlib.metadata import version as package_version
-from pylon.config import Configuration
-from os.path import dirname, abspath
+# ./pylon/info.py
+# System information APIs
 
-config.load()
+from importlib.metadata import version as package_version
+from pylon.config import global_config
+from os.path import dirname, abspath
 
 def version():
     ver = package_version()

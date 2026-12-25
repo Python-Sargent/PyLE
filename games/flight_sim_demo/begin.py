@@ -1,3 +1,6 @@
+# ./games/flight_sim_demo/begin.py
+# Gameloop handling for PyLE Demo: Flight Sim
+
 from pygame import event as pyevent
 from pygame import QUIT
 from pylon.logger.log import LogLevel

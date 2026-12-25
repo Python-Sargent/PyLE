@@ -1,3 +1,6 @@
+# ./pylon/input/control.py
+# PyLE input capture for controls/media
+
 from pygame import event
 
 class EventHandler:

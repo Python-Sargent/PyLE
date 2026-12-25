@@ -1,3 +1,6 @@
+# ./pylon/config/configure.py
+# PyLE configuration API handling file saving and settings
+
 from os.path import splitext as pathsplit
 from pylon.config import _yml_
 from pylon.config import _json_

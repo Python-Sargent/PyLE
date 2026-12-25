@@ -1,3 +1,5 @@
+# ./pylon/helper.py
+# Pylon helper classes and methods
 
 class CallbackHost:
     def __init__(self, func=None):

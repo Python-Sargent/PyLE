@@ -1,3 +1,6 @@
+# ./pylon/application/context.py
+# Application context that is instantiated and handed to APIs
+
 from pylon.logger import log
 
 class AppContext:

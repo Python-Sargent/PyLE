@@ -1,3 +1,6 @@
+# ./pylon/logger/log.py
+# Logging and debug messaging API including log file support
+
 from os import linesep
 from datetime import datetime
 import enum
