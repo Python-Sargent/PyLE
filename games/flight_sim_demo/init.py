@@ -7,6 +7,7 @@ from pylon.logger import log
 from pylon.application import context
 from os.path import dirname, abspath, join
 from begin import start_game
+import traceback
 
 logger = log.Logger(logpath=join(dirname(abspath(__file__)), "game.log"))
 app_context = context.AppContext(logger=logger)
@@ -25,7 +26,8 @@ try:
     logger.log("Welcome to PyLE Demo: Flight Simulator")
     start_game(app_context, pyhandler, glhandler)
 except Exception as error:
-    ctx.logger.log(error, log.LogLevel.ERROR_FATAL)
+    app_context.logger.log_silent(traceback.format_exc(), log.LogLevel.ERROR_FATAL)
+    app_context.logger.log_nofile(str(error) + " - read logfile for more", log.LogLevel.ERROR_FATAL)
 finally:
     logger.log("Game exited.", log.LogLevel.INFO)
     
