@@ -5,3 +5,5 @@
 *.egg-info
 *.log
 *.yml
+games/*
+!games/*_demo

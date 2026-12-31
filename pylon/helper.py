@@ -1,15 +1,15 @@
 # ./pylon/helper.py
 # Pylon helper classes and methods
 
-class CallbackHost:
+class Callback:
     def __init__(self, func=None):
         self.func = func
 
-    def call(self, args):
+    def call(self, *args):
         if self.func is None:
             raise MissingPropertyError()
         try:
-            return self.func(args)
+            return self.func(*args)
         except Exception as error:
             return error
 
@@ -17,7 +17,7 @@ class CallbackList():
     def __init__(self, stack=[]):
         self.__stack = stack
     
-    def push(self, callback: CallbackHost):
+    def push(self, callback: Callback):
         try:
             self.__stack.append(callback)
         except OverflowError as e:
@@ -34,22 +34,19 @@ class CallbackList():
     def __len__(self):
         return len(self.__stack)
 
-    def run_next(self, args=None):
+    def run_next(self, *args):
         if len(self.__stack) == 0: return
         out = None
         try:
             callback = self.pop()
-            if not (args is None):
-                out = callback(args)
-            else:
-                out = callback()
+            out = callback(*args)
         except Exception as error:
             return error
         return out
     
-    def run_all(self):
+    def run_all(self, *args):
         while self.__stack:
-            self.run_next()
+            self.run_next(*args)
     
     def clear_all(self):
         self.__stack = []

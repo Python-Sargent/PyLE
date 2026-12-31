@@ -12,7 +12,8 @@ void main() {
     const int samples = 8;
     for (int i = 0; i < samples; ++i) {
         float offset = (float(i) / float(samples - 1)) - 0.5;
-        color += texture(scene_color, frag_uv + blur_direction * offset * strength);
+        vec2 uv = clamp(frag_uv + blur_direction * offset * strength, vec2(0.0), vec2(1.0));
+        color += texture(scene_color, uv);
     }
     f_color = color / float(samples);
 }

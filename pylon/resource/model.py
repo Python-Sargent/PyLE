@@ -106,6 +106,14 @@ class Model:
         self.uniforms[name] = value
         return self
 
+    @property
+    def space(self):
+        """Coordinate space used by this model's material renderables."""
+        for part in self.parts.values():
+            if part.part is not None:
+                return part.part.shader.space
+        return graphics.RenderSpace.WORLD
+
     def set_sampler(self, name, texture):
         """Set a sampler shared by all parts; material maps can override it."""
         for part in self.parts.values():

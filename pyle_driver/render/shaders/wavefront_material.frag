@@ -22,12 +22,15 @@ uniform float material_opacity;
 uniform float material_bump_scale;
 
 uniform vec3 camera_position;
-uniform int light_kind;
-uniform vec3 light_position;
-uniform vec3 light_direction;
-uniform vec3 light_color;
+#define MAX_SCENE_LIGHTS 16
+uniform int light_count;
+uniform int light_kind[MAX_SCENE_LIGHTS];
+uniform vec3 light_position[MAX_SCENE_LIGHTS];
+uniform vec3 light_direction[MAX_SCENE_LIGHTS];
+uniform vec3 light_color[MAX_SCENE_LIGHTS];
 uniform vec3 ambient_light;
-uniform vec3 light_attenuation;
+uniform vec3 light_attenuation[MAX_SCENE_LIGHTS];
+uniform int shadow_light_index;
 uniform mat4 shadow_matrix;
 
 in vec3 frag_world_pos;
@@ -115,36 +118,44 @@ void main() {
         normal = mapped_normal(normal);
     }
 
-    vec3 light;
-    float attenuation = 1.0;
-    if (light_kind == 0) {
-        // light_direction points from the surface toward the directional light.
-        light = normalize(light_direction);
-    } else {
-        vec3 to_light = light_position - frag_world_pos;
-        float distance_to_light = length(to_light);
-        light = normalize(to_light);
-        float denominator = light_attenuation.x
-            + light_attenuation.y * distance_to_light
-            + light_attenuation.z * distance_to_light * distance_to_light;
-        attenuation = 1.0 / max(denominator, 0.0001);
-    }
     vec3 view = normalize(camera_position - frag_world_pos);
-    float diffuse_strength = max(dot(normal, light), 0.0);
-    float visibility = shadow_visibility(normal, light);
+    vec3 color = material_emissive;
+    for (int i = 0; i < light_count; ++i) {
+        vec3 light;
+        float attenuation = 1.0;
+        if (light_kind[i] == 0) {
+            // Direction points from the surface toward the directional light.
+            light = normalize(light_direction[i]);
+        } else {
+            vec3 to_light = light_position[i] - frag_world_pos;
+            float distance_to_light = length(to_light);
+            light = distance_to_light > 0.0
+                ? to_light / distance_to_light
+                : vec3(0.0, 1.0, 0.0);
+            vec3 coefficients = light_attenuation[i];
+            float denominator = coefficients.x
+                + coefficients.y * distance_to_light
+                + coefficients.z * distance_to_light * distance_to_light;
+            attenuation = 1.0 / max(denominator, 0.0001);
+        }
 
-    vec3 ambient = material_ambient * ambient_light;
-    vec3 diffuse = material_diffuse * diffuse_map_color * light_color * diffuse_strength * attenuation * visibility;
+        float diffuse_strength = max(dot(normal, light), 0.0);
+        float visibility = i == shadow_light_index
+            ? shadow_visibility(normal, light)
+            : 1.0;
+        color += material_diffuse * diffuse_map_color * light_color[i]
+            * diffuse_strength * attenuation * visibility;
 
-    vec3 specular = vec3(0.0);
-    if (diffuse_strength > 0.0) {
-        vec3 half_vector = normalize(light + view);
-        float exponent = max(material_shininess, 1.0);
-        float highlight = pow(max(dot(normal, half_vector), 0.0), exponent);
-        specular = material_specular * specular_map_color * light_color * highlight * attenuation * visibility;
+        if (diffuse_strength > 0.0) {
+            vec3 half_vector = normalize(light + view);
+            float exponent = max(material_shininess, 1.0);
+            float highlight = pow(max(dot(normal, half_vector), 0.0), exponent);
+            color += material_specular * specular_map_color * light_color[i]
+                * highlight * attenuation * visibility;
+        }
     }
+    color += material_ambient * ambient_light;
 
-    vec3 color = material_emissive + ambient + diffuse + specular;
     float alpha = clamp(material_opacity * diffuse_map_alpha, 0.0, 1.0);
     f_color = vec4(color, alpha);
 }

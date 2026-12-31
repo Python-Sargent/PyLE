@@ -152,6 +152,32 @@ class FlatShader(ScreenShader):
         )
 
 
+class TextShader(ScreenShader):
+    """Pixel-positioned screen text with a tint uniform."""
+
+    def __init__(self, name="pyle:text"):
+        super().__init__(
+            name,
+            _SHADER_DIR / "text.vert",
+            _SHADER_DIR / "text.frag",
+            uniforms=("viewport_size", "position", "size", "tint"),
+            samplers=("tex",),
+        )
+
+
+class WorldTextShader(WorldShader):
+    """Text on a world-space XY plane, viewed through the scene camera."""
+
+    def __init__(self, name="pyle:world_text"):
+        super().__init__(
+            name,
+            _SHADER_DIR / "world_text.vert",
+            _SHADER_DIR / "world_text.frag",
+            uniforms=("position", "size", "view", "projection", "tint"),
+            samplers=("tex",),
+        )
+
+
 class WorldTextureShader(WorldShader):
     """World-space textured shader with model/view/projection transforms."""
 
@@ -265,12 +291,14 @@ class WavefrontMaterialShader(WorldShader):
                 "view",
                 "projection",
                 "camera_position",
+                "light_count",
                 "light_kind",
                 "light_position",
                 "light_direction",
                 "light_color",
                 "ambient_light",
                 "light_attenuation",
+                "shadow_light_index",
                 "material_ambient",
                 "material_diffuse",
                 "material_specular",

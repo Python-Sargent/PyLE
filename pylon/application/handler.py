@@ -7,12 +7,12 @@ from pylon.application.window import Window
 from pylon.logger.log import LogLevel
 
 class PygameHandler:
-    window = NotImplemented
 
     def __init__(self, context):
         pygame.init()
         self.clock = pygame.Clock()
         self.app_ctx = context
+        self.window = None
     
     def create_window(self, options):
         self.window = Window(options["display_options"])

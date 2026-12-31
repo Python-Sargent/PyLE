@@ -19,9 +19,11 @@ from .graphics import (
     ShaderType,
     ScreenShader,
     ShadowDepthShader,
+    TextShader,
     VertexShape,
     WavefrontMaterialShader,
     MotionBlurShader,
+    WorldTextShader,
     WorldShader,
     WorldTextureShader,
 )
@@ -29,7 +31,8 @@ from .material import ShaderMaterial
 from .camera import Camera, DirectionalLight, PointLight
 from .effects import AmbientOcclusion, DepthOfField, MotionBlur, PostProcessEffect
 from .postprocess import PostProcessPipeline
-from .pipeline import Renderable, Renderer, RenderScene
+from .pipeline import MAX_SCENE_LIGHTS, Renderable, Renderer, RenderScene
+from .text import TextRenderable
 
 __all__ = [
     "BasicShader",
@@ -41,6 +44,7 @@ __all__ = [
     "DirectionalLight",
     "FlatShader",
     "HeightmapShader",
+    "MAX_SCENE_LIGHTS",
     "NormalTextureShader",
     "MotionBlur",
     "MotionBlurShader",
@@ -56,6 +60,9 @@ __all__ = [
     "ShaderType",
     "ScreenShader",
     "ShadowDepthShader",
+    "TextRenderable",
+    "TextShader",
+    "WorldTextShader",
     "ShaderMaterial",
     "WorldShader",
     "WorldTextureShader",

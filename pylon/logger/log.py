@@ -4,6 +4,7 @@
 from os import linesep
 from datetime import datetime
 import enum
+from pylon.helper import Callback
 
 class LogLevel(enum.Enum):
     ERROR_FATAL = "FATAL" # using vscode's .log severity codes
@@ -59,6 +60,8 @@ class Logger:
         self.path = logpath
         self.file = open(self.path, 'a', encoding="utf-8")
         self.reopen_file = reopen
+        # Log hooks are subscriptions, so keep them registered after dispatch.
+        self.__log_hook_handler = []
 
         self.log_silent("Logging started!", LogLevel.INFO)
 
@@ -81,6 +84,10 @@ class Logger:
     def __enabled__(self, loglevel):
         return loglevel in self.mode.value
 
+    def __run_hooks__(self, entry, loglevel):
+        for hook in tuple(self.__log_hook_handler):
+            hook.call(entry, loglevel)
+
     def __to_file__(self, entry):
         if self.file.closed:
             if self.reopen_file:
@@ -93,19 +100,25 @@ class Logger:
     def log_nofile(self, message, loglevel=LogLevel.EXTRA):
         entry = self._create_entry_(message, loglevel)
         if self.__enabled__(loglevel):
+            self.__run_hooks__(entry, loglevel)
             print(entry)
 
     def log_silent(self, message, loglevel=LogLevel.EXTRA):
         entry = self._create_entry_(message, loglevel)
         if self.__enabled__(loglevel):
+            self.__run_hooks__(entry, loglevel)
             self.__to_file__(entry)
     
     def log(self, message, loglevel=LogLevel.EXTRA):
         entry = self._create_entry_(message, loglevel)
         if self.__enabled__(loglevel):
+            self.__run_hooks__(entry, loglevel)
             print(entry)
             self.__to_file__(entry)
-    
+
+    def add_hook(self, func): # TODO: implement arguments: tofile=True, toconsole=True
+        self.__log_hook_handler.append(Callback(func))
+
     def __enter__(self):
         return self
     

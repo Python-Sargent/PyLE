@@ -1,9 +1,21 @@
 """Small ModernGL draw API: Renderer, Renderable, and RenderScene."""
 
+import struct
+
 import moderngl
 
 from pyle_driver.render.graphics import ShaderDef
 from pylon.resource.model import Model
+
+
+MAX_SCENE_LIGHTS = 16
+_IDENTITY_MAT4 = struct.pack(
+    "16f",
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+)
 
 
 class Renderer:
@@ -121,6 +133,13 @@ class Renderable:
         self.samplers[name] = texture
         return self
 
+    def _program_member(self, name):
+        member = self._program.get(name, None)
+        if member is None and name in self.shader.uniforms:
+            # OpenGL may expose an array using its first-element name.
+            member = self._program.get(f"{name}[0]", None)
+        return member
+
     @staticmethod
     def _write_uniform(name, member, value):
         if not isinstance(value, (int, float, bool)) and hasattr(value, "to_bytes"):
@@ -149,12 +168,11 @@ class Renderable:
             raise ValueError(f"Renderable {self.shader.name!r} needs uniforms: {names}")
 
         for name, value in values.items():
-            try:
-                member = self._program[name]
-            except KeyError as error:
+            member = self._program_member(name)
+            if member is None:
                 raise KeyError(
                     f"Shader {self.shader.name!r} has no active uniform {name!r}"
-                ) from error
+                )
             self._write_uniform(name, member, value)
 
     def _bind_samplers(self, values):
@@ -169,12 +187,11 @@ class Renderable:
         for location, name in enumerate(names):
             if name not in values:
                 continue
-            try:
-                uniform = self._program[name]
-            except KeyError as error:
+            uniform = self._program_member(name)
+            if uniform is None:
                 raise KeyError(
                     f"Shader {self.shader.name!r} has no active sampler {name!r}"
-                ) from error
+                )
             texture = values[name]
             if not hasattr(texture, "use"):
                 raise TypeError(f"Sampler {name!r} needs a ModernGL texture")
@@ -197,7 +214,7 @@ class Renderable:
             {
                 name: value
                 for name, value in (uniforms or {}).items()
-                if name is not None and self._program.get(name, None) is not None
+                if name is not None and self._program_member(name) is not None
             }
         )
         if self._program.get("receives_shadows", None) is not None:
@@ -207,7 +224,7 @@ class Renderable:
             {
                 name: value
                 for name, value in (samplers or {}).items()
-                if name is not None and self._program.get(name, None) is not None
+                if name is not None and self._program_member(name) is not None
             }
         )
 
@@ -267,6 +284,8 @@ class Renderable:
 class RenderScene:
     """A list of renderables sharing one Renderer."""
 
+    max_lights = MAX_SCENE_LIGHTS
+
     def __init__(self, renderer_or_context):
         self.renderer = (
             renderer_or_context
@@ -276,6 +295,8 @@ class RenderScene:
         self.ctx = self.renderer.ctx
         self.objects = []
         self.lights = []
+        self.ambient_light = (0.12, 0.12, 0.12)
+        self.auto_emissive_lighting = True
         self.cameras = []
         self.shaders = {}
         self._shadow_shader = None
@@ -296,6 +317,22 @@ class RenderScene:
 
     def remove_object(self, renderable):
         self.objects.remove(renderable)
+
+    def add_light(self, light):
+        """Add a light provider to this scene.
+
+        A light provider implements ``shader_inputs()``. Up to
+        ``max_lights`` explicit and automatically generated lights are sent to
+        the built-in Wavefront material shader for each frame.
+        """
+        if not callable(getattr(light, "shader_inputs", None)):
+            raise TypeError("scene lights must provide shader_inputs()")
+        self.lights.append(light)
+        return light
+
+    def remove_light(self, light):
+        """Remove a light previously added to this scene."""
+        self.lights.remove(light)
 
     def get_object(self, index):
         return self.objects[index]
@@ -320,6 +357,175 @@ class RenderScene:
     
     def get_shader(self, shader_name):
         return self.shaders.get(shader_name)
+
+    @staticmethod
+    def _emissive_center(source_material):
+        """Return the local-space center of a Wavefront material section."""
+        vertices = getattr(source_material, "vertices", ())
+        positions = [
+            vertices[offset + 5:offset + 8]
+            for offset in range(0, len(vertices) - 7, 8)
+        ]
+        if not positions:
+            return (0.0, 0.0, 0.0)
+        count = float(len(positions))
+        return tuple(
+            sum(float(position[axis]) for position in positions) / count
+            for axis in range(3)
+        )
+
+    @staticmethod
+    def _world_position(local_position, model_matrix):
+        if model_matrix is None:
+            return local_position
+        try:
+            import glm
+
+            position = model_matrix * glm.vec4(*local_position, 1.0)
+            divisor = position.w if position.w else 1.0
+            return tuple(float(position[axis] / divisor) for axis in range(3))
+        except (AttributeError, TypeError, ValueError):
+            return local_position
+
+    def _emissive_lights(self, explicit_uniforms):
+        """Build point lights for emissive Wavefront material sections."""
+        from pyle_driver.render.camera import PointLight
+
+        generated = []
+        for renderable in self.objects:
+            if isinstance(renderable, Model):
+                model_matrix = explicit_uniforms.get(
+                    "model", renderable.uniforms.get("model")
+                )
+                for part in renderable.parts.values():
+                    if part.part is None:
+                        continue
+                    self._append_emissive_light(
+                        generated,
+                        part.mat,
+                        self._emissive_center(part.source_material),
+                        model_matrix,
+                        PointLight,
+                    )
+                continue
+
+            material = getattr(renderable, "material", None)
+            if material is None:
+                continue
+            model_matrix = explicit_uniforms.get(
+                "model", getattr(renderable, "uniforms", {}).get("model")
+            )
+            self._append_emissive_light(
+                generated,
+                material,
+                (0.0, 0.0, 0.0),
+                model_matrix,
+                PointLight,
+            )
+        return generated
+
+    @classmethod
+    def _append_emissive_light(
+        cls, generated, material, local_position, model_matrix, point_light_type
+    ):
+        try:
+            emissive = tuple(float(value) for value in material.emissive[:3])
+        except (AttributeError, TypeError, ValueError):
+            return
+        if len(emissive) != 3 or not any(value > 0.0 for value in emissive):
+            return
+        position = cls._world_position(local_position, model_matrix)
+        generated.append(
+            point_light_type(
+                position=position,
+                color=emissive,
+            )
+        )
+
+    def _collect_lights(self, light, lights, explicit_uniforms):
+        providers = list(self.lights)
+        if light is not None:
+            providers.append(light)
+        if lights is not None:
+            if callable(getattr(lights, "shader_inputs", None)):
+                providers.append(lights)
+            else:
+                try:
+                    providers.extend(lights)
+                except TypeError as error:
+                    raise TypeError("lights must be a light or an iterable of lights") from error
+
+        unique_providers = []
+        seen = set()
+        for provider in providers:
+            identity = id(provider)
+            if identity not in seen:
+                seen.add(identity)
+                unique_providers.append(provider)
+        if len(unique_providers) > self.max_lights:
+            raise ValueError(f"a scene supports at most {self.max_lights} explicit lights")
+
+        if self.auto_emissive_lighting and len(unique_providers) < self.max_lights:
+            available = self.max_lights - len(unique_providers)
+            unique_providers.extend(
+                self._emissive_lights(explicit_uniforms)[:available]
+            )
+        return unique_providers
+
+    def _light_uniforms(self, lights):
+        light_inputs = []
+        for light in lights:
+            shader_inputs = getattr(light, "shader_inputs", None)
+            if not callable(shader_inputs):
+                raise TypeError("scene lights must provide shader_inputs()")
+            values = shader_inputs()
+            if not isinstance(values, dict):
+                raise TypeError("light shader_inputs() must return a dictionary")
+            light_inputs.append(values)
+
+        defaults = {
+            "light_kind": 0,
+            "light_position": (0.0, 0.0, 0.0),
+            "light_direction": (0.0, -1.0, 0.0),
+            "light_color": (1.0, 1.0, 1.0),
+            "light_attenuation": (1.0, 0.0, 0.0),
+        }
+        packed = {"light_count": len(light_inputs)}
+        kinds = [
+            int(values.get("light_kind", defaults["light_kind"]))
+            for values in light_inputs
+        ]
+        kinds.extend([0] * (self.max_lights - len(kinds)))
+        packed["light_kind"] = struct.pack(f"{self.max_lights}i", *kinds)
+
+        for name in (
+            "light_position",
+            "light_direction",
+            "light_color",
+            "light_attenuation",
+        ):
+            components = []
+            for values in light_inputs:
+                vector = tuple(values.get(name, defaults[name]))
+                if len(vector) != 3:
+                    raise ValueError(f"light uniform {name!r} must contain three values")
+                components.extend(float(value) for value in vector)
+            components.extend([0.0] * (3 * (self.max_lights - len(light_inputs))))
+            packed[name] = struct.pack(f"{self.max_lights * 3}f", *components)
+
+        ambient = tuple(float(value) for value in self.ambient_light)
+        if len(ambient) != 3:
+            raise ValueError("scene ambient_light must contain three values")
+        packed["ambient_light"] = ambient
+
+        packed.update(
+            {
+                "has_shadow_map": False,
+                "shadow_light_index": -1,
+                "shadow_matrix": _IDENTITY_MAT4,
+            }
+        )
+        return packed
 
     def _render_shadow_map(self, light, center, uniforms):
         from pyle_driver.render.graphics import ShadowDepthShader
@@ -354,29 +560,57 @@ class RenderScene:
         self.ctx.viewport = original_viewport
         return self._shadow_depth, light_matrix
 
-    def render(self, uniforms=None, samplers=None, *, camera=None, light=None):
-        """Draw the scene with optional camera/light objects.
+    def render(
+        self, uniforms=None, samplers=None, *, camera=None, light=None, lights=None
+    ):
+        """Draw the scene with optional camera and one or more light objects.
 
-        Camera and light inputs are merged first; explicit ``uniforms`` override
-        them. Shader programs receive only names they actually declare.
+        Lights added with :meth:`add_light`, ``light``, and ``lights`` are
+        combined. Emissive Wavefront materials add point lights automatically.
+        Camera and light inputs apply to world-space shaders; explicit
+        ``uniforms`` override them and remain available to both spaces. Shader
+        programs receive only names they actually declare.
         """
-        shared_uniforms = {}
-        for provider in (camera, light):
-            if provider is not None:
-                if not hasattr(provider, "shader_inputs"):
-                    raise TypeError("camera and light must provide shader_inputs()")
-                shared_uniforms.update(provider.shader_inputs())
-        shared_uniforms.update(uniforms or {})
+        explicit_uniforms = dict(uniforms or {})
+        scene_lights = self._collect_lights(light, lights, explicit_uniforms)
+        provider_uniforms = self._light_uniforms(scene_lights)
+        if camera is not None:
+            if not callable(getattr(camera, "shader_inputs", None)):
+                raise TypeError("camera must provide shader_inputs()")
+            provider_uniforms.update(camera.shader_inputs())
 
-        scene_samplers = dict(samplers or {})
-        if light is not None and getattr(light, "shadows", False):
-            center = getattr(camera, "target", (0.0, 0.0, 0.0))
-            shadow_depth, shadow_matrix = self._render_shadow_map(
-                light, center, shared_uniforms
+        world_uniforms = dict(provider_uniforms)
+        world_uniforms.update(explicit_uniforms)
+        # Camera and light inputs describe world space. Keep explicit scene
+        # uniforms available to screen shaders, including custom projections.
+        screen_uniforms = explicit_uniforms
+
+        explicit_samplers = dict(samplers or {})
+        world_samplers = dict(explicit_samplers)
+        screen_samplers = explicit_samplers
+        shadow_light_index = next(
+            (
+                index
+                for index, candidate in enumerate(scene_lights)
+                if getattr(candidate, "shadows", False)
+                and callable(getattr(candidate, "shadow_view_projection", None))
+            ),
+            None,
+        )
+        if shadow_light_index is not None:
+            shadow_light = scene_lights[shadow_light_index]
+            center = (
+                camera.position + camera.forward * 10.0
+                if camera is not None
+                else (0.0, 0.0, 0.0)
             )
-            shared_uniforms["has_shadow_map"] = True
-            shared_uniforms["shadow_matrix"] = shadow_matrix
-            scene_samplers["shadow_map"] = shadow_depth
+            shadow_depth, shadow_matrix = self._render_shadow_map(
+                shadow_light, center, world_uniforms
+            )
+            world_uniforms["has_shadow_map"] = True
+            world_uniforms["shadow_light_index"] = shadow_light_index
+            world_uniforms["shadow_matrix"] = shadow_matrix
+            world_samplers["shadow_map"] = shadow_depth
 
         active_effects = [effect for effect in self.effects if effect.enabled]
         if camera is not None:
@@ -392,13 +626,32 @@ class RenderScene:
             self._postprocess.render(
                 self.objects,
                 active_effects,
-                shared_uniforms,
-                scene_samplers,
+                world_uniforms,
+                world_samplers,
                 camera,
+                screen_uniforms=screen_uniforms,
+                screen_samplers=screen_samplers,
             )
         else:
+            world_objects = []
+            screen_objects = []
             for renderable in self.objects:
-                renderable.render(uniforms=shared_uniforms, samplers=scene_samplers)
+                shader_space = getattr(
+                    getattr(renderable, "shader", None),
+                    "space",
+                    getattr(renderable, "space", None),
+                )
+                space = getattr(shader_space, "value", shader_space)
+                (world_objects if space == "world" else screen_objects).append(renderable)
+
+            for renderable in world_objects:
+                renderable.render(uniforms=world_uniforms, samplers=world_samplers)
+            # Screen-space geometry is an overlay. World depth values must not
+            # hide it or make its visibility depend on the camera projection.
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            for renderable in screen_objects:
+                renderable.render(uniforms=screen_uniforms, samplers=screen_samplers)
+            self.ctx.enable(moderngl.DEPTH_TEST)
         if camera is not None:
             commit_frame = getattr(camera, "commit_frame", None)
             if commit_frame is not None:

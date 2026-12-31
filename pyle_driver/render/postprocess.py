@@ -39,6 +39,8 @@ class PostProcessPipeline:
         self.size = size
         self.scene_color = self.ctx.texture(size, 4, dtype="f1")
         self.scene_color.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.scene_color.repeat_x = False
+        self.scene_color.repeat_y = False
         self.scene_depth = self.ctx.depth_texture(size)
         self.scene_depth.filter = (moderngl.NEAREST, moderngl.NEAREST)
         self.scene_depth.repeat_x = False
@@ -50,6 +52,8 @@ class PostProcessPipeline:
         for _ in range(2):
             texture = self.ctx.texture(size, 4, dtype="f1")
             texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            texture.repeat_x = False
+            texture.repeat_y = False
             self._ping_textures.append(texture)
             self._ping_fbos.append(self.ctx.framebuffer(color_attachments=[texture]))
 
@@ -84,8 +88,14 @@ class PostProcessPipeline:
         program, vao = self._effect_vao(effect)
         if target is None:
             self.ctx.screen.use()
+            # The scene target is transparent where no world geometry was
+            # drawn. Composite it over the caller's screen clear color instead
+            # of replacing that background with transparent black.
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
         else:
             target.use()
+            self.ctx.disable(moderngl.BLEND)
 
         self.ctx.disable(moderngl.DEPTH_TEST)
         uniforms = effect.shader_inputs(camera)
@@ -105,16 +115,44 @@ class PostProcessPipeline:
             texture.use(location=unit)
             program[name].value = unit
         vao.render(vertices=3)
+        if target is None:
+            self.ctx.disable(moderngl.BLEND)
 
-    def render(self, objects, effects, uniforms, samplers, camera):
+    def render(
+        self,
+        objects,
+        effects,
+        uniforms,
+        samplers,
+        camera,
+        *,
+        screen_uniforms=None,
+        screen_samplers=None,
+    ):
         viewport = self.ctx.viewport
         size = (viewport[2], viewport[3])
         self._ensure_targets(size)
 
+        if screen_uniforms is None:
+            screen_uniforms = uniforms
+        if screen_samplers is None:
+            screen_samplers = samplers
+
+        world_objects = []
+        screen_objects = []
+        for obj in objects:
+            shader_space = getattr(
+                getattr(obj, "shader", None),
+                "space",
+                getattr(obj, "space", None),
+            )
+            space = getattr(shader_space, "value", shader_space)
+            (world_objects if space == "world" else screen_objects).append(obj)
+
         self.scene_fbo.use()
         self.ctx.viewport = (0, 0, *size)
         self.ctx.clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
-        for renderable in objects:
+        for renderable in world_objects:
             renderable.render(uniforms=uniforms, samplers=samplers)
 
         source_color = self.scene_color
@@ -125,8 +163,14 @@ class PostProcessPipeline:
             if target is not None:
                 source_color = self._ping_textures[index % len(self._ping_textures)]
 
-        self.ctx.enable(moderngl.DEPTH_TEST)
         self.ctx.viewport = viewport
+        # UI and other screen-space drawables sit on top of the processed
+        # camera image and are never included in its effects. Bypass world
+        # depth here so camera projection and geometry cannot clip the overlay.
+        self.ctx.disable(moderngl.DEPTH_TEST)
+        for renderable in screen_objects:
+            renderable.render(uniforms=screen_uniforms, samplers=screen_samplers)
+        self.ctx.enable(moderngl.DEPTH_TEST)
 
     def release(self):
         self._release_targets()
